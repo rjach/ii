@@ -1,0 +1,4 @@
+{
+  "emailSubject": "Load Confirmation - Chicago to Atlanta - Dry Van 53ft",
+  "emailBody": "Hi Team,\n\nWe have a confirmed load for pickup:\n\nPickup Details:\n- Company: ABC Manufacturing Inc\n- Address: 1234 Industrial Drive, Chicago, IL 60601\n- Date: January 15, 2024\n- Time Window: 8:00 AM - 4:00 PM\n- Contact: John Smith (555) 123-4567\n- PO Number: PO-789456\n- Appointment Required: Yes, scheduled for 10:00 AM\n\nDelivery Details:\n- Company: XYZ Distribution Center\n- Address: 5678 Warehouse Blvd, Atlanta, GA 30309\n- Date: January 17, 2024\n- Time Window: 9:00 AM - 5:00 PM\n- Contact: Sarah Johnson (555) 987-6543\n\nLoad Information:\n- Equipment: 53ft Dry Van\n- Rate: $1,850.00\n- Commodities: Electronics, Computer Components\n- Weight: 42,000 lbs\n- Special Instructions: Handle with care, no stacking\n\nPlease confirm receipt and let us know if you have any questions.\n\nBest regards,\nDispatch Team"
+}
