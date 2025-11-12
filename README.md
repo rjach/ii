@@ -1,34 +1,86 @@
 # Mastra Inbox Intellect POC - 3PL Logistics Email Processor
 
-This is a Node.js server that processes logistics emails using Mastra AI agents to extract structured data for 3PL (Third-Party Logistics) companies.
+This service ingests logistics emails from a dedicated Gmail label, persists activity in MongoDB, and triggers a Mastra AI agent to interpret each message for 3PL (Third-Party Logistics) operations.
 
 ## Features
 
-- **Email Processing**: Analyzes email subjects and bodies to extract logistics information
-- **AI-Powered**: Uses Mastra framework with OpenRouter AI provider (Google Gemini 2.0 Flash)
-- **Structured Output**: Returns standardized JSON format for logistics data
-- **Express Server**: RESTful API with proper error handling and validation
+- **Gmail Webhooks**: Google Pub/Sub push notifications (no polling) for the label `ii`
+- **Secure OAuth Flow**: Plain HTML auth portal for operators to link Gmail via Google OAuth2
+- **MongoDB Persistence**: Stores OAuth tokens, label metadata, processed email history, and agent outcomes
+- **Mastra Agent Execution**: Automatically invokes the logistics agent whenever a new labelled email arrives
+- **Manual API Endpoint**: `/hit-mastra` remains available for direct testing without Gmail
 
 ## Setup
 
 1. **Install Dependencies**
+
    ```bash
    npm install
    ```
 
-2. **Environment Configuration**
-   - Copy `.env` file and add your OpenRouter API key:
+2. **Provision Google Cloud Resources**
+
+   - Create or reuse a Google Cloud project
+   - Enable the Gmail API and Pub/Sub API
+   - Create an OAuth 2.0 Client ID (type: Web application)
+     - **Required OAuth Scopes**:
+       - `https://www.googleapis.com/auth/userinfo.email` - Access user's email address
+       - `https://www.googleapis.com/auth/userinfo.profile` - Access user's basic profile info
+       - `https://www.googleapis.com/auth/gmail.modify` - Read, compose, and send emails, plus create labels and set up push notifications
+   - Create a Pub/Sub topic and push subscription targeting `https://rojanacharya.com/webhooks/gmail`
+   - **Grant Gmail Service Account Permission** (CRITICAL):
+
+     The Gmail API service account needs permission to publish to your Pub/Sub topic. The Gmail service account is automatically created when you enable the Gmail API, but it may not appear in the Console UI.
+
+     **Method 1: Using Google Cloud Console JSON Policy Editor**
+
+     If the service account doesn't appear in the UI, use the JSON editor:
+
+     1. Navigate to Pub/Sub → Topics → Select your topic
+     2. Click "SHOW INFO PANEL" → "PERMISSIONS" tab
+     3. Click "EDIT" (or "VIEW POLICY" then "EDIT")
+     4. Click "EDIT AS JSON" (or similar option)
+     5. Add this binding to the `bindings` array (replace `PROJECT_NUMBER` with your actual project number):
+
+        ```json
+        {
+          "role": "roles/pubsub.publisher",
+          "members": [
+            "serviceAccount:service-PROJECT_NUMBER@gcp-sa-gmail.iam.gserviceaccount.com"
+          ]
+        }
+        ```
+
+3. **Environment Configuration**
+
+   Create a `.env` file with the following variables:
+
    ```
-   OPENROUTER_API_KEY=your_openrouter_api_key_here
    PORT=3000
+   OPENROUTER_API_KEY=sk-or-...
+
+   GOOGLE_CLIENT_ID=your-google-oauth-client-id
+   GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
+   GOOGLE_REDIRECT_URI=https://your-domain/oauth/callback
+   GOOGLE_PUBSUB_TOPIC=projects/<project-id>/topics/<topic-name>
+
+   PUBSUB_VERIFICATION_TOKEN=optional-shared-secret-matching-subscription-url
+
+   MONGODB_URI=mongodb+srv://user:password@cluster/sample
+   MONGODB_DB_NAME=mastra_poc_ii
+
+   # Optional overrides
+   GMAIL_LABEL=ii
    ```
 
-3. **Start Development Server**
+4. **Start Development Server**
+
    ```bash
    npm run dev
    ```
 
-4. **Build for Production**
+5. **Build for Production**
+
    ```bash
    npm run build
    npm start
@@ -36,10 +88,18 @@ This is a Node.js server that processes logistics emails using Mastra AI agents 
 
 ## API Endpoints
 
-### POST /hit-mastra
-Processes logistics emails and extracts structured data.
+| Method & Path          | Description                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `GET /auth`            | Plain HTML page prompting an operator to sign in with Google                                 |
+| `GET /oauth/google`    | Initiates OAuth flow (redirect only)                                                         |
+| `GET /oauth/callback`  | Completes OAuth flow, stores tokens, primes label history, and registers Gmail webhook watch |
+| `POST /webhooks/gmail` | Pub/Sub webhook endpoint receiving Gmail label notifications                                 |
+| `POST /hit-mastra`     | Manual email processing endpoint (bypasses Gmail)                                            |
+| `GET /health`          | Health check                                                                                 |
+| `GET /`                | Service banner                                                                               |
 
-**Request Body:**
+### Sample `/hit-mastra` payload
+
 ```json
 {
   "emailSubject": "Load Confirmation - Chicago to Atlanta - Dry Van 53ft",
@@ -47,58 +107,9 @@ Processes logistics emails and extracts structured data.
 }
 ```
 
-**Response Format:**
-```json
-{
-  "carrierRate": "$1,850.00",
-  "equipmentType": "Dry Van",
-  "equipmentSize": "53ft",
-  "loadStops": [
-    {
-      "locationType": "Pickup",
-      "companyName": "ABC Manufacturing Inc",
-      "pickndropDateFrom": "2024-01-15",
-      "pickndropTimeTo": "16:00",
-      "isAppointment": true,
-      "appointmentName": "John Smith",
-      "appointmentPhone": "(555) 123-4567",
-      "appointmentTime": "10:00",
-      "pickupPoNumber": "PO-789456",
-      "blindShipment": false,
-      "loadDescription": "Electronics, Computer Components",
-      "preferences": "Handle with care, no stacking",
-      "address": "1234 Industrial Drive, Chicago, IL 60601",
-      "commodities": ["Electronics", "Computer Components"]
-    },
-    {
-      "locationType": "Delivery",
-      "companyName": "XYZ Distribution Center",
-      "pickndropDateFrom": "2024-01-17",
-      "pickndropTimeTo": "17:00",
-      "isAppointment": false,
-      "appointmentName": "",
-      "appointmentPhone": "(555) 987-6543",
-      "appointmentTime": "",
-      "pickupPoNumber": "",
-      "blindShipment": false,
-      "loadDescription": "Electronics, Computer Components",
-      "preferences": "",
-      "address": "5678 Warehouse Blvd, Atlanta, GA 30309",
-      "commodities": ["Electronics", "Computer Components"]
-    }
-  ]
-}
-```
-
-### GET /health
-Health check endpoint.
-
-### GET /
-Welcome message and service information.
-
 ## Testing
 
-Use the provided `test-email-sample.json` file to test the API:
+Use the provided `test-email-sample.json` file to test the API manually:
 
 ```bash
 curl -X POST http://localhost:3000/hit-mastra \
@@ -110,26 +121,27 @@ curl -X POST http://localhost:3000/hit-mastra \
 
 ```
 src/
-├── server.ts                           # Main Express server
-└── mastra/
-    ├── agents/
-    │   └── logistics-agent.ts          # AI agent for logistics processing
-    ├── prompts/
-    │   └── logistics-system-v1.md      # System prompt for AI agent
-    └── tools/                          # Future tool implementations
+├── config/
+│   ├── db.ts                           # MongoDB connection helpers
+│   └── env.ts                          # Environment parsing & validation
+├── mastra/
+│   ├── agents/
+│   │   └── logistics-agent.ts          # AI agent for logistics processing
+│   ├── prompts/
+│   │   └── logistics-system-v1.md      # System prompt for AI agent
+│   └── tools/                          # Tool implementations
+├── public/
+│   ├── auth.html                       # Plain HTML login page
+│   ├── auth-error.html                 # Error splash for OAuth issues
+│   └── auth-success.html               # Success splash post-auth
+├── repositories/
+│   └── user-repository.ts              # MongoDB repositories
+├── services/
+│   ├── gmail-watcher.ts                # Gmail webhook + processing pipeline
+│   ├── google-auth-service.ts          # OAuth helpers
+│   └── state-manager.ts                # CSRF state token manager
+└── server.ts                           # Main Express server
 ```
-
-## Data Extraction Capabilities
-
-The AI agent can extract:
-
-- **Carrier Information**: Rates, pricing
-- **Equipment Details**: Type (Dry Van, Reefer, etc.), size (53ft, 48ft, etc.)
-- **Load Stops**: Pickup and delivery locations with full details
-- **Contact Information**: Names, phone numbers, appointment details
-- **Special Requirements**: Handling preferences, blind shipments
-- **Commodities**: Types of goods being transported
-- **Dates & Times**: Pickup/delivery windows, appointment times
 
 ## Error Handling
 
@@ -140,13 +152,11 @@ The AI agent can extract:
 
 ## Environment Variables
 
-- `OPENROUTER_API_KEY`: Required for AI model access
 - `PORT`: Server port (default: 3000)
-
-## Dependencies
-
-- **@mastra/core**: Mastra AI framework
-- **@openrouter/ai-sdk-provider**: OpenRouter AI provider
-- **express**: Web framework
-- **dotenv**: Environment variable management
-- **typescript**: TypeScript support
+- `OPENROUTER_API_KEY`: OpenRouter API key for Mastra model access
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: OAuth credentials
+- `GOOGLE_REDIRECT_URI`: Must match the OAuth client configuration
+- `GOOGLE_PUBSUB_TOPIC`: Fully-qualified Pub/Sub topic name for Gmail push notifications
+- `PUBSUB_VERIFICATION_TOKEN`: Optional shared secret appended to the webhook URL
+- `MONGODB_URI`, `MONGODB_DB_NAME`: MongoDB connection details
+- `GMAIL_LABEL`: Gmail label monitored for new messages (default `ii`)

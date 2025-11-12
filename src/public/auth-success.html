@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mastra Logistics Inbox - Connected</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          sans-serif;
+        background-color: #0f172a;
+        color: #e2e8f0;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      main {
+        max-width: 420px;
+        width: 90%;
+        padding: 2.5rem;
+        border-radius: 18px;
+        background: rgba(15, 23, 42, 0.85);
+        box-shadow: 0 20px 45px rgba(8, 15, 35, 0.65);
+        backdrop-filter: blur(12px);
+        text-align: center;
+      }
+
+      h1 {
+        margin-top: 0;
+        font-size: 2rem;
+      }
+
+      p {
+        color: rgba(226, 232, 240, 0.75);
+        line-height: 1.6;
+      }
+
+      .next-steps {
+        margin-top: 1.75rem;
+        padding: 1.25rem;
+        border-radius: 12px;
+        background: rgba(56, 189, 248, 0.12);
+        text-align: left;
+      }
+
+      .next-steps h2 {
+        margin-top: 0;
+        font-size: 1.1rem;
+      }
+
+      ul {
+        margin: 0.5rem 0 0;
+        padding-left: 1.25rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>You're Connected!</h1>
+      <p>
+        Gmail access is configured. As soon as a new email lands in the
+        <strong>"ii"</strong> label, the logistics agent will process it and
+        persist the outcome in MongoDB.
+      </p>
+      <div class="next-steps">
+        <h2>Next steps</h2>
+        <ul>
+          <li>
+            Add the watcher topic to your Google Cloud Pub/Sub subscription
+          </li>
+          <li>Route relevant messages into the <strong>"ii"</strong> label</li>
+          <li>Monitor server logs for agent execution details</li>
+        </ul>
+      </div>
+    </main>
+  </body>
+</html>
