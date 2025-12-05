@@ -1,12 +1,17 @@
 export type SiteConfig = typeof siteConfig;
 
 export const siteConfig = {
-  name: "Vite + HeroUI",
-  description: "Make beautiful websites regardless of your design experience.",
+  name: "AutoTMS",
+  description:
+    "Intelligent logistics email processing and load management platform.",
   navItems: [
     {
       label: "Home",
       href: "/",
+    },
+    {
+      label: "Dashboard",
+      href: "/dashboard",
     },
     {
       label: "Docs",
