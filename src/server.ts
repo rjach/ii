@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { connectToDatabase } from "./config/db.js";
 import env from "./config/env.js";
 import { processLogisticsEmail } from "./mastra/agents/logistics-agent.js";
+import { upsertOutlookUser } from "./repositories/outlook-user-repository.js";
 import { upsertUser } from "./repositories/user-repository.js";
 import {
   handlePubSubNotification,
@@ -16,6 +17,17 @@ import {
   exchangeCodeForTokens,
   generateAuthUrl,
 } from "./services/google-auth-service.js";
+import {
+  exchangeOutlookCodeForTokens,
+  generateOutlookAuthUrl,
+  isOutlookConfigured,
+} from "./services/outlook-auth-service.js";
+import {
+  handleOutlookNotification,
+  initializeOutlookWatchers,
+  primeOutlookMailbox,
+  registerOutlookSubscription,
+} from "./services/outlook-watcher.js";
 import {
   createState,
   validateAndConsumeState,
@@ -60,7 +72,11 @@ app.get("/", (req: Request, res: Response) => {
     <div style="font-family:sans-serif;max-width:520px;margin:40px auto;padding:24px;border-radius:12px;box-shadow:0 2px 12px #eee;text-align:center">
       <h2>Mastra Inbox Intellect POC</h2>
       <p>Logistics Email Processor 🚀</p>
-      <a href="/auth" style="display:inline-block;padding:10px 22px;background:#2f6cff;color:white;text-decoration:none;border-radius:6px;font-weight:bold;margin-top:18px">Sign in with Google</a>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">
+        <a href="/auth" style="display:inline-block;padding:10px 22px;background:#2f6cff;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">Sign in options</a>
+        <a href="/oauth/google" style="display:inline-block;padding:10px 22px;background:#ea4335;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">Link Gmail</a>
+        <a href="/oauth/outlook" style="display:inline-block;padding:10px 22px;background:#0078d4;color:white;text-decoration:none;border-radius:6px;font-weight:bold;">Link Outlook</a>
+      </div>
     </div>
   `);
 });
@@ -80,6 +96,20 @@ app.get("/auth", (_req: Request, res: Response) => {
 app.get("/oauth/google", (req: Request, res: Response) => {
   const state = createState();
   const authUrl = generateAuthUrl(state);
+  res.redirect(authUrl);
+});
+
+app.get("/oauth/outlook", (req: Request, res: Response) => {
+  if (!isOutlookConfigured()) {
+    return res
+      .status(503)
+      .send(
+        "Outlook integration is not configured. Please review OUTLOOK.md for setup steps."
+      );
+  }
+
+  const state = createState();
+  const authUrl = generateOutlookAuthUrl(state);
   res.redirect(authUrl);
 });
 
@@ -123,6 +153,59 @@ app.get("/oauth/callback", async (req: Request, res: Response) => {
   }
 });
 
+app.get(
+  "/oauth/outlook/callback",
+  async (req: Request, res: Response): Promise<Response | void> => {
+    const { code, state } = req.query;
+
+    const redirectWithError = (reason: string) =>
+      res.redirect(
+        `/auth-error.html?reason=${encodeURIComponent(reason.slice(0, 500))}`
+      );
+
+    if (typeof code !== "string" || typeof state !== "string") {
+      return redirectWithError(
+        "Missing authorization code or state parameter for Outlook."
+      );
+    }
+
+    if (!validateAndConsumeState(state)) {
+      return redirectWithError(
+        "State token mismatch or expired. Please retry your Outlook login."
+      );
+    }
+
+    if (!isOutlookConfigured()) {
+      return redirectWithError(
+        "Outlook integration is not configured on the server."
+      );
+    }
+
+    try {
+      const { tokens, profile } = await exchangeOutlookCodeForTokens(code);
+
+      const userRecord = await upsertOutlookUser({
+        outlookId: profile.id,
+        email: profile.email,
+        displayName: profile.displayName ?? undefined,
+        tokens,
+      });
+
+      await primeOutlookMailbox(userRecord);
+      await registerOutlookSubscription(userRecord);
+
+      res.sendFile(path.resolve(STATIC_DIR, "auth-success-outlook.html"));
+    } catch (error) {
+      console.dir(error, { depth: null, colors: true });
+      const reason =
+        error instanceof Error
+          ? error.message
+          : "Unexpected Outlook authentication error";
+      redirectWithError(reason);
+    }
+  }
+);
+
 app.post("/webhooks/gmail", async (req: Request, res: Response) => {
   console.log("\n=== Gmail Webhook Received ===");
   console.log("Headers:", JSON.stringify(req.headers, null, 2));
@@ -153,6 +236,29 @@ app.post("/webhooks/gmail", async (req: Request, res: Response) => {
     console.error("[Webhook] Failed to handle Gmail notification:", error);
     console.dir(error, { depth: null, colors: true });
     res.status(500).send("Failed to process notification");
+  }
+});
+
+app.post("/webhooks/outlook", async (req: Request, res: Response) => {
+  if (typeof req.query.validationToken === "string") {
+    const validationToken = req.query.validationToken;
+    console.log("[OutlookWebhook] Validation challenge received");
+    res.set("Content-Type", "text/plain");
+    return res.status(200).send(validationToken);
+  }
+
+  console.log("\n=== Outlook Webhook Received ===");
+  console.log("Headers:", JSON.stringify(req.headers, null, 2));
+  console.log("Payload:", JSON.stringify(req.body, null, 2));
+  console.log("=============================\n");
+
+  try {
+    await handleOutlookNotification(req.body);
+    res.status(202).send();
+  } catch (error) {
+    console.error("[Webhook] Failed to handle Outlook notification:", error);
+    console.dir(error, { depth: null, colors: true });
+    res.status(500).send("Failed to process Outlook notification");
   }
 });
 
@@ -190,12 +296,23 @@ async function bootstrap(): Promise<void> {
   try {
     await connectToDatabase();
     await initializeWatchers();
+    await initializeOutlookWatchers();
 
     app.listen(PORT, () => {
       console.log(`🚀 Server is running at http://localhost:${PORT}`);
       console.log(`📧 POST /hit-mastra - Process logistics emails`);
       console.log(`🪝 POST /webhooks/gmail - Gmail Pub/Sub webhook handler`);
+      console.log(`🪝 POST /webhooks/outlook - Outlook webhook handler`);
       console.log(`🔐 Visit http://localhost:${PORT}/auth to link Gmail`);
+      if (isOutlookConfigured()) {
+        console.log(
+          `🔐 Visit http://localhost:${PORT}/oauth/outlook to link Outlook`
+        );
+      } else {
+        console.warn(
+          "⚠️  WARNING: Outlook integration is not configured. See OUTLOOK.md for setup instructions."
+        );
+      }
 
       if (!env.OPENROUTER_API_KEY) {
         console.warn(

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Mastra Logistics Inbox - Google Auth</title>
+    <title>Mastra Logistics Inbox - Email Auth</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -72,15 +72,24 @@
       <h1>Connect Your Logistics Inbox</h1>
       <p>
         Authorize Mastra Logistics Inbox to securely access the dedicated Gmail
-        label <strong>"ii"</strong>. New messages in that label automatically
-        trigger the logistics agent workflow.
+        label <strong>"ii"</strong> or the Outlook folder you selected for the
+        proof of concept. New messages automatically trigger the logistics agent
+        workflow and are persisted in MongoDB.
       </p>
       <ul>
-        <li>Read-only access is requested for the specific label</li>
-        <li>Tokens are encrypted and stored in MongoDB</li>
-        <li>You can revoke access at any time from Google Security settings</li>
+        <li>Read-only access scoped to the chosen Gmail label or Outlook folder</li>
+        <li>Tokens are stored encrypted in MongoDB and refreshed automatically</li>
+        <li>Revoke access anytime from your Google or Microsoft security settings</li>
       </ul>
-      <a class="cta" href="http://localhost:3000/oauth/google">Sign in with Google</a>
+      <div style="display:flex;flex-direction:column;gap:12px;margin-top:1.75rem">
+        <a class="cta" href="http://localhost:3000/oauth/google">Connect Gmail</a>
+        <a
+          class="cta"
+          style="background: linear-gradient(135deg, #60a5fa, #0ea5e9); color: #0f172a;"
+          href="http://localhost:3000/oauth/outlook"
+          >Connect Outlook</a
+        >
+      </div>
     </main>
   </body>
 </html>

@@ -20,6 +20,25 @@ const envSchema = z
       .string()
       .min(1, "GOOGLE_PUBSUB_TOPIC cannot be empty"),
     PUBSUB_VERIFICATION_TOKEN: z.string().optional(),
+    MICROSOFT_CLIENT_ID: z.string().optional(),
+    MICROSOFT_CLIENT_SECRET: z.string().optional(),
+    MICROSOFT_TENANT_ID: z.string().optional(),
+    MICROSOFT_REDIRECT_URI: z.string().optional(),
+    OUTLOOK_NOTIFICATION_URL: z.string().optional(),
+    OUTLOOK_CLIENT_STATE_SECRET: z.string().optional(),
+    OUTLOOK_MAIL_FOLDER: z.string().min(1).default("ii"),
+    OUTLOOK_SUBSCRIPTION_TTL_MINUTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(4230)
+      .default(60),
+    OUTLOOK_PRIME_MESSAGE_LIMIT: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(500)
+      .default(50),
   })
   .transform((values) => ({
     ...values,
@@ -28,6 +47,19 @@ const envSchema = z
       "https://www.googleapis.com/auth/userinfo.profile",
       "https://www.googleapis.com/auth/gmail.modify",
     ],
+    MICROSOFT_SCOPES: [
+      "openid",
+      "offline_access",
+      "https://graph.microsoft.com/Mail.ReadWrite",
+      "MailboxSettings.Read",
+    ],
+    OUTLOOK_IS_CONFIGURED: Boolean(
+      values.MICROSOFT_CLIENT_ID &&
+        values.MICROSOFT_CLIENT_SECRET &&
+        values.MICROSOFT_REDIRECT_URI &&
+        values.OUTLOOK_NOTIFICATION_URL &&
+        values.OUTLOOK_CLIENT_STATE_SECRET
+    ),
   }));
 
 const parsed = envSchema.safeParse(process.env);
