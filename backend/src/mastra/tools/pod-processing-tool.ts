@@ -1,5 +1,10 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
+import {
+  createPOD,
+  getLoadByLoadId,
+  updateLoadStatus,
+} from "../../repositories/load-repository.js";
 
 export interface PODData {
   loadId: string;
@@ -29,29 +34,33 @@ export const podProcessingTool = createTool({
         );
       }
 
+      // Verify load exists
+      const existingLoad = await getLoadByLoadId(context.loadId);
+      if (!existingLoad) {
+        throw new Error(`Load ${context.loadId} not found`);
+      }
+
+      // Update the load status to "Delivered"
+      await updateLoadStatus(context.loadId, "Delivered");
+
       // Create POD record
-      const podData: PODData & {
-        podId: string;
-        processedAt: string;
-        status: string;
-      } = {
-        podId: `POD${Date.now().toString().slice(-6)}`,
+      const podId = `POD${Date.now().toString().slice(-6)}`;
+      const pod = await createPOD({
+        podId,
         loadId: context.loadId,
         podUrl: context.podUrl,
-        processedAt: new Date().toISOString(),
         status: "Completed",
+      });
+
+      const podData = {
+        podId: pod.podId,
+        loadId: pod.loadId,
+        podUrl: pod.podUrl,
+        processedAt: pod.processedAt.toISOString(),
+        status: pod.status,
       };
 
-      // In a real implementation, this would:
-      // 1. Update the load status to "Delivered"
-      // 2. Save POD data to database
-      // 3. Trigger billing/invoicing processes
-      // 4. Send notifications to relevant parties
-
-      console.log(
-        "POD processed successfully:",
-        JSON.stringify(podData, null, 2)
-      );
+      console.log("POD processed successfully:", podId);
 
       return {
         success: true,

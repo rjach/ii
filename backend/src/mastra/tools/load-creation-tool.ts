@@ -1,5 +1,6 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
+import { createLoad } from "../../repositories/load-repository.js";
 
 export interface LoadCreationData {
   carrierRate: string;
@@ -116,31 +117,34 @@ export const loadCreationTool = createTool({
       console.log(`Rate: ${context.carrierRate || "Not specified"}`);
       console.log(`Stops: ${context.loadStops.length}`);
 
-      // In a real implementation, this would save to a database
-      const loadData: LoadCreationData & {
-        loadId: string;
-        status: string;
-        createdAt: string;
-      } = {
+      // Save to database
+      const load = await createLoad({
         loadId,
-        status: "Created",
-        createdAt: new Date().toISOString(),
         carrierRate: context.carrierRate || "",
         equipmentType: context.equipmentType,
         equipmentSize: context.equipmentSize || "",
         loadStops: context.loadStops as LoadStop[],
+        status: "Created",
+      });
+
+      const loadData = {
+        loadId: load.loadId,
+        status: load.status,
+        createdAt: load.createdAt.toISOString(),
+        carrierRate: load.carrierRate,
+        equipmentType: load.equipmentType,
+        equipmentSize: load.equipmentSize,
+        loadStops: load.loadStops,
       };
 
-      // Simulate database save
-      console.log(
-        "Load created successfully:",
-        JSON.stringify(loadData, null, 2)
-      );
+      console.log("Load created successfully:", loadId);
 
       return {
         success: true,
         loadId,
-        message: `Load ${loadId} created successfully with ${context.loadStops?.length || 0} stops`,
+        message: `Load ${loadId} created successfully with ${
+          context.loadStops?.length || 0
+        } stops`,
         data: loadData,
       };
     } catch (error) {

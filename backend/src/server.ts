@@ -1,3 +1,4 @@
+import cors from "cors";
 import type { Request, Response } from "express";
 import express from "express";
 import path from "path";
@@ -5,8 +6,15 @@ import { fileURLToPath } from "url";
 import { connectToDatabase } from "./config/db.js";
 import env from "./config/env.js";
 import { processLogisticsEmail } from "./mastra/agents/logistics-agent.js";
+import {
+  getAllLoads,
+  getAllPODs,
+  getAllStatusUpdates,
+  getDashboardStats,
+  getLoadByLoadId,
+} from "./repositories/load-repository.js";
 import { upsertOutlookUser } from "./repositories/outlook-user-repository.js";
-import { upsertUser } from "./repositories/user-repository.js";
+import { getAllUsers, upsertUser } from "./repositories/user-repository.js";
 import {
   handlePubSubNotification,
   initializeWatchers,
@@ -63,6 +71,12 @@ app.use((req: Request, res: Response, next) => {
   next();
 });
 
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    credentials: true,
+  })
+);
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(STATIC_DIR));
@@ -288,6 +302,141 @@ app.post("/hit-mastra", async (req: Request, res: Response) => {
     res.status(500).json({
       error: "Internal server error",
       message: "Failed to process email with AI agent",
+    });
+  }
+});
+
+// Dashboard API endpoints
+app.get("/api/dashboard/stats", async (req: Request, res: Response) => {
+  try {
+    const stats = await getDashboardStats();
+    res.json(stats);
+  } catch (error) {
+    console.error("Error fetching dashboard stats:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch dashboard statistics",
+    });
+  }
+});
+
+app.get("/api/loads", async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const skip = parseInt(req.query.skip as string) || 0;
+    const status = req.query.status as string | undefined;
+
+    const loads = await getAllLoads({ limit, skip, status });
+    res.json(loads);
+  } catch (error) {
+    console.error("Error fetching loads:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch loads",
+    });
+  }
+});
+
+app.get("/api/loads/:loadId", async (req: Request, res: Response) => {
+  try {
+    const { loadId } = req.params;
+    const load = await getLoadByLoadId(loadId);
+
+    if (!load) {
+      return res.status(404).json({
+        error: "Not found",
+        message: `Load with ID ${loadId} not found`,
+      });
+    }
+
+    res.json(load);
+  } catch (error) {
+    console.error("Error fetching load:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch load",
+    });
+  }
+});
+
+app.get("/api/status-updates", async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const skip = parseInt(req.query.skip as string) || 0;
+    const loadId = req.query.loadId as string | undefined;
+
+    const updates = await getAllStatusUpdates({ limit, skip, loadId });
+    res.json(updates);
+  } catch (error) {
+    console.error("Error fetching status updates:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch status updates",
+    });
+  }
+});
+
+app.get("/api/pods", async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const skip = parseInt(req.query.skip as string) || 0;
+    const loadId = req.query.loadId as string | undefined;
+
+    const pods = await getAllPODs({ limit, skip, loadId });
+    res.json(pods);
+  } catch (error) {
+    console.error("Error fetching PODs:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch PODs",
+    });
+  }
+});
+
+app.get("/api/processed-emails", async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 50;
+    const skip = parseInt(req.query.skip as string) || 0;
+
+    const db = await connectToDatabase();
+    const collection = db.collection("processedEmails");
+
+    const emails = await collection
+      .find({})
+      .sort({ processedAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .toArray();
+
+    res.json(emails);
+  } catch (error) {
+    console.error("Error fetching processed emails:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch processed emails",
+    });
+  }
+});
+
+app.get("/api/users", async (req: Request, res: Response) => {
+  try {
+    const users = await getAllUsers();
+    // Remove sensitive token information
+    const sanitizedUsers = users.map((user) => ({
+      _id: user._id,
+      email: user.email,
+      displayName: user.displayName,
+      labelName: user.labelName,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+      lastSyncedAt: user.lastSyncedAt,
+    }));
+    res.json(sanitizedUsers);
+  } catch (error) {
+    console.error("Error fetching users:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: "Failed to fetch users",
     });
   }
 });

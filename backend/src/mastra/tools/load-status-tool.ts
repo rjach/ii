@@ -1,5 +1,10 @@
 import { createTool } from "@mastra/core/tools";
 import { z } from "zod";
+import {
+  createStatusUpdate,
+  getLoadByLoadId,
+  updateLoadStatus,
+} from "../../repositories/load-repository.js";
 
 export interface LoadStatusUpdate {
   loadId: string;
@@ -45,29 +50,31 @@ export const loadStatusTool = createTool({
         );
       }
 
+      // Get existing load to get previous status
+      const existingLoad = await getLoadByLoadId(context.loadId);
+      const previousStatus = existingLoad?.status;
+
+      // Update load status
+      await updateLoadStatus(context.loadId, context.status);
+
       // Create status update record
-      const statusUpdate: LoadStatusUpdate & {
-        updateId: string;
-        timestamp: string;
-        previousStatus?: string;
-      } = {
-        updateId: `SU${Date.now().toString().slice(-6)}`,
+      const updateId = `SU${Date.now().toString().slice(-6)}`;
+      const statusUpdateDoc = await createStatusUpdate({
+        updateId,
         loadId: context.loadId,
         status: context.status,
-        timestamp: new Date().toISOString(),
+        previousStatus,
+      });
+
+      const statusUpdate = {
+        updateId: statusUpdateDoc.updateId,
+        loadId: statusUpdateDoc.loadId,
+        status: statusUpdateDoc.status,
+        timestamp: statusUpdateDoc.createdAt.toISOString(),
+        previousStatus: statusUpdateDoc.previousStatus,
       };
 
-      // In a real implementation, this would:
-      // 1. Update load status in database
-      // 2. Log status history
-      // 3. Send notifications to customers
-      // 4. Update ETA calculations
-      // 5. Trigger automated workflows based on status
-
-      console.log(
-        "Status updated successfully:",
-        JSON.stringify(statusUpdate, null, 2)
-      );
+      console.log("Status updated successfully:", updateId);
 
       // Generate appropriate notifications based on status
       const notifications = [];
